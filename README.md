@@ -25,15 +25,11 @@ On the free plan the app goes to sleep after 15 minutes of inactivity, so the fi
 
 Anyone with the link can use the app, and their photos are billed to your API key. Keep the link private.
 
-## Meal log
+## Features
 
-Every photo you analyze is added to **Today**, with a running total and an optional daily goal. Earlier days appear under **History**. The WhatsApp message includes today's total and how much of your goal is left. Like contacts, the log is stored only in this phone's browser: clearing browser data, or switching phones or browsers, starts it fresh.
-
-## How WhatsApp sending works
-
-- **Send** next to a saved contact opens WhatsApp with the summary already typed in. You tap send.
-- **Share with photo** opens your phone's share sheet so you can send the photo and the summary to any chat or group.
-
-Contacts are saved only in your browser on that device.
-
-Sending fully automatically (no tap) needs the WhatsApp Business Cloud API or Twilio. That means a business number and approved message templates.
+- **Meal type:** Breakfast, Lunch, Snack or Dinner is suggested from the time the photo was taken. The time comes from the photo's EXIF data, or from when you added it if the photo has none. The time ranges are: breakfast 4–11 am, lunch 11 am–4 pm, snack 4–7 pm and late night, dinner 7 pm–midnight. You can change the type before or after analyzing, or later from the log.
+- **Today:** your daily total with an optional goal, split by meal type.
+- **Monthly history:** a bar chart of daily totals with the goal line, the average per day, days over goal, and the meals for any day you tap.
+- **WhatsApp with the photo:** tapping **Send** next to a saved contact opens the share sheet with the photo (calories printed on it) and the full summary as the caption. You choose WhatsApp and then the contact. **Text only** opens the chat with that contact directly, without the photo. WhatsApp doesn't let web apps attach a photo to a specific number.
+- **Backup / restore:** your history and contacts are stored on the phone. **Download backup** saves a file, and **Restore backup** brings it back, for example on a new phone.
+- **App icon:** with Add to Home Screen, the app gets its own icon and opens full screen.
