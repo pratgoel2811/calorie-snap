@@ -174,13 +174,16 @@
 
   <!-- Contacts -->
   <section class="card">
-    <h3 style="margin-bottom:12px">My WhatsApp contacts</h3>
-    <div class="row">
-      <input type="text" id="cName" placeholder="Name">
-      <input type="tel" id="cPhone" placeholder="+91 98765 43210">
-    </div>
-    <button class="primary" id="addContact">Add contact</button>
-    <p class="muted small" style="margin-bottom:0">Use the full number with country code.</p>
+    <h3>My WhatsApp contacts</h3>
+    <p class="muted small" style="margin:4px 0 8px">After you analyze a meal, a <b>Send</b> button appears next to each contact in the <b>Send on WhatsApp</b> card.</p>
+    <div id="savedContacts"></div>
+    <p class="muted" id="noSaved">No contacts saved yet.</p>
+    <form id="contactForm" style="margin-top:12px">
+      <input type="text" id="cName" placeholder="Name, e.g. Mom" autocomplete="off">
+      <input type="tel" id="cPhone" placeholder="Number with country code, e.g. +91 98765 43210" style="margin-top:8px">
+      <p class="error small" id="cError" style="margin:6px 0 0"></p>
+      <button class="primary" id="addContact" type="submit" style="margin-top:8px">Add contact</button>
+    </form>
   </section>
 </main>
 <div class="toast hidden" id="toast"></div>
@@ -526,20 +529,52 @@ async function sendWithPhoto(contact) {
 $("shareAny").addEventListener("click", () => sendWithPhoto(null));
 
 // ---------- Contacts ----------
-$("addContact").addEventListener("click", () => {
+$("contactForm").addEventListener("submit", (e) => {
+  e.preventDefault();
+  const err = $("cError");
   const name = $("cName").value.trim();
-  const phone = $("cPhone").value.replace(/[^\d]/g, "");
-  if (!name || phone.length < 8) { toast("Enter a name and the full number with country code."); return; }
+  const raw = $("cPhone").value.trim();
+  let phone = raw.replace(/[^\d]/g, "");
+  if (raw.startsWith("00")) phone = phone.slice(2);
+  err.textContent = "";
+  if (!name) { err.textContent = "Enter a name."; $("cName").focus(); return; }
+  if (!raw.startsWith("+") && !raw.startsWith("00") && phone.length <= 10) {
+    err.textContent = "Add the country code at the start, e.g. +91 98765 43210."; $("cPhone").focus(); return;
+  }
+  if (phone.length < 8 || phone.length > 15) { err.textContent = "That number doesn't look right. Check it and try again."; $("cPhone").focus(); return; }
   const list = loadContacts();
+  if (list.some((c) => c.phone === phone)) { err.textContent = "This number is already saved."; return; }
   list.push({ name, phone });
-  store("contacts", list);
+  if (!store("contacts", list)) { err.textContent = "Couldn't save on this phone. Check that the browser allows site data."; return; }
   $("cName").value = ""; $("cPhone").value = "";
-  toast(`${name} added`);
+  $("cName").blur(); $("cPhone").blur();
+  toast(`✅ ${name} saved`);
   renderContacts();
 });
 
+const prettyPhone = (p) => "+" + p;
+
 function renderContacts() {
   const list = loadContacts();
+  // Saved list in the contacts card (always visible)
+  const saved = $("savedContacts");
+  saved.innerHTML = "";
+  $("noSaved").classList.toggle("hidden", list.length > 0);
+  list.forEach((c, i) => {
+    const row = document.createElement("div");
+    row.className = "contact";
+    row.innerHTML = `<span style="min-width:0"><b></b><br><span class="muted small"></span></span>
+      <span class="row" style="flex:none"><a class="link small" target="_blank" rel="noopener">Open chat</a><button class="ghost" title="Remove">✕</button></span>`;
+    row.querySelector("b").textContent = c.name;
+    row.querySelector(".muted").textContent = prettyPhone(c.phone);
+    row.querySelector("a").href = `https://wa.me/${c.phone}`;
+    row.querySelector("a").style.textDecoration = "none";
+    row.querySelector("[title=Remove]").onclick = () => {
+      if (!confirm(`Remove ${c.name}?`)) return;
+      list.splice(i, 1); store("contacts", list); renderContacts();
+    };
+    saved.appendChild(row);
+  });
   const box = $("contacts");
   box.innerHTML = "";
   $("noContacts").classList.toggle("hidden", list.length > 0);
@@ -549,7 +584,7 @@ function renderContacts() {
     row.innerHTML = `<span style="min-width:0"><b></b><br><span class="muted small"></span></span>
       <span class="row" style="flex:none"><button class="wa">📷 Send</button><button class="ghost small" data-text>Text only</button><button class="ghost" title="Remove">✕</button></span>`;
     row.querySelector("b").textContent = c.name;
-    row.querySelector(".muted").textContent = "+" + c.phone;
+    row.querySelector(".muted").textContent = prettyPhone(c.phone);
     row.querySelector(".wa").onclick = () => sendWithPhoto(c);
     row.querySelector("[data-text]").onclick = () => {
       if (result) window.open(`https://wa.me/${c.phone}?text=${encodeURIComponent(messageText())}`, "_blank");
