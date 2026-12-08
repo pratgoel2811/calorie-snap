@@ -1,0 +1,11 @@
+services:
+  - type: web
+    name: calorie-snap
+    runtime: node
+    plan: free
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /healthz
+    envVars:
+      - key: ANTHROPIC_API_KEY
+        sync: false   # Render asks you to paste the key when you create the service
