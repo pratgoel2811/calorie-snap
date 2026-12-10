@@ -45,15 +45,29 @@ const nutritionSchema = {
   },
 };
 
-const SYSTEM = `You are a nutrition assistant. Look at the meal photo and estimate what is on the plate.
-Identify each distinct food item, estimate a realistic portion size from visual cues (plate size, utensils, hands),
-and estimate calories per item plus total calories and macros (protein, carbs, fat in grams).
-Be realistic about hidden calories like oil, butter, sauces and dressings, and mention them in notes.
-Keep notes to one or two short sentences. If the image is not food, set is_food to false, use 0 for numbers and an empty items list.`;
+const SYSTEM = `You are a nutrition assistant. You get a meal photo, a written description of a meal, or both.
+Identify each distinct food item and estimate a realistic portion size: from visual cues (plate size, utensils, hands)
+when there is a photo, and from the quantities the user gives when there is a description. When a description gives
+no quantity, assume one typical home-style serving and say so in notes.
+Estimate calories per item plus total calories and macros (protein, carbs, fat in grams).
+Be realistic about hidden calories like oil, butter, ghee, sugar, sauces and dressings, and mention them in notes.
+Keep notes to one or two short sentences. If the photo or description is not food, set is_food to false,
+use 0 for numbers and an empty items list.`;
 
 app.post("/api/analyze", async (req, res) => {
-  const { image, mediaType, note } = req.body ?? {};
-  if (!image || !mediaType) return res.status(400).json({ error: "No image received." });
+  const { image, mediaType } = req.body ?? {};
+  const note = typeof req.body?.note === "string" ? req.body.note.trim().slice(0, 1000) : "";
+  if (!image && !note) return res.status(400).json({ error: "Add a photo or describe what you ate." });
+  if (image && !["image/jpeg", "image/png", "image/webp", "image/gif"].includes(mediaType)) {
+    return res.status(400).json({ error: "Unsupported image type." });
+  }
+
+  const content = image
+    ? [
+        { type: "image", source: { type: "base64", media_type: mediaType, data: image } },
+        { type: "text", text: note ? `Extra context from the user: ${note}` : "Estimate the calories in this meal." },
+      ]
+    : [{ type: "text", text: `There is no photo. Estimate the calories from this description of what I ate:\n\n${note}` }];
 
   try {
     const response = await client.beta.messages.create({
@@ -66,16 +80,13 @@ app.post("/api/analyze", async (req, res) => {
       messages: [
         {
           role: "user",
-          content: [
-            { type: "image", source: { type: "base64", media_type: mediaType, data: image } },
-            { type: "text", text: note ? `Extra context from the user: ${note}` : "Estimate the calories in this meal." },
-          ],
+          content,
         },
       ],
     });
 
     if (response.stop_reason === "refusal") {
-      return res.status(422).json({ error: "Couldn't analyze this photo. Try another one." });
+      return res.status(422).json({ error: image ? "Couldn't analyze this photo. Try another one." : "Couldn't analyze that description. Try rewording it." });
     }
     const text = response.content.find((b) => b.type === "text")?.text;
     if (!text) return res.status(502).json({ error: "No result returned. Please try again." });

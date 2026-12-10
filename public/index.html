@@ -26,7 +26,7 @@
   .drop { display:flex; flex-direction:column; align-items:center; justify-content:center; gap:8px; min-height:160px; border:2px dashed var(--border); border-radius:12px; cursor:pointer; text-align:center; color:var(--muted); overflow:hidden; }
   .drop img { width:100%; max-height:340px; object-fit:cover; border-radius:10px; }
   input[type=file] { display:none; }
-  input[type=text], input[type=tel] { width:100%; padding:10px 12px; border-radius:10px; border:1px solid var(--border); background:var(--bg); color:var(--text); font-size:1rem; }
+  input[type=text], input[type=tel], textarea { width:100%; padding:10px 12px; border-radius:10px; border:1px solid var(--border); background:var(--bg); color:var(--text); font-size:1rem; }
   select { font:inherit; font-size:.85rem; padding:4px 6px; border-radius:8px; border:1px solid var(--border); background:var(--bg); color:var(--text); }
   button { font: inherit; border:0; border-radius:12px; padding:12px 16px; cursor:pointer; font-weight:600; color:inherit; }
   .primary { background:var(--accent); color:#fff; width:100%; margin-top:12px; }
@@ -61,7 +61,9 @@
   .split b { font-size:1rem; color:var(--text); }
   .group-title { display:flex; justify-content:space-between; font-size:.8rem; font-weight:700; text-transform:uppercase; letter-spacing:.04em; color:var(--muted); margin:14px 0 2px; }
   .meal { display:flex; align-items:center; gap:10px; padding:8px 0; border-top:1px solid var(--border); }
-  .meal img { width:44px; height:44px; border-radius:8px; object-fit:cover; flex:none; }
+  .meal img, .meal .noimg { width:44px; height:44px; border-radius:8px; object-fit:cover; flex:none; }
+  .meal .noimg { display:flex; align-items:center; justify-content:center; background:var(--accent-2); font-size:1.3rem; }
+  textarea { resize:vertical; font-family:inherit; line-height:1.4; }
   .meal .grow { flex:1; min-width:0; }
   .meal .grow b { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   .meal .kcal { white-space:nowrap; }
@@ -101,7 +103,7 @@
     <div class="muted small" id="todayLeft"></div>
     <div class="split" id="todaySplit"></div>
     <div id="todayMeals"></div>
-    <p class="muted" id="todayEmpty">No meals logged today. Add a photo below.</p>
+    <p class="muted" id="todayEmpty">No meals logged today. Add a photo or describe a meal below.</p>
   </section>
 
   <!-- Add a meal -->
@@ -116,7 +118,7 @@
       <div class="chips" id="typeChips"></div>
       <div class="muted small" style="margin-top:6px" id="whenLine"></div>
     </div>
-    <input type="text" id="note" placeholder="Optional note, e.g. '2 rotis, little oil'" style="margin-top:12px">
+    <textarea id="note" rows="2" maxlength="1000" placeholder="No photo? Describe what you ate, e.g. '2 rotis, 1 bowl dal, a little rice'" style="margin-top:12px"></textarea>
     <button class="primary" id="analyze" disabled>Analyze calories</button>
     <p class="error" id="error"></p>
   </section>
@@ -143,7 +145,7 @@
   <!-- Send -->
   <section class="card hidden" id="share">
     <h3>Send on WhatsApp</h3>
-    <p class="muted small" style="margin:4px 0 8px">Sends the photo with the calories on it. Tap <b>Send</b>, choose <b>WhatsApp</b>, then the contact.</p>
+    <p class="muted small" style="margin:4px 0 8px" id="shareHint"></p>
     <div id="contacts"></div>
     <p class="muted" id="noContacts">No contacts yet. Add them under <b>My WhatsApp contacts</b> below.</p>
     <button class="wa" id="shareAny" style="width:100%; margin-top:8px">📤 Send photo to any chat or group</button>
@@ -249,7 +251,8 @@ const mealsOn = (key) => loadMeals().filter((m) => m.day === key);
 const sumCal = (list) => list.reduce((s, m) => s + m.calories, 0);
 
 // ---------- Photo picking ----------
-let photo = null;   // { base64, blob, canvas, loggedAt }
+// The meal being added: from a photo { base64, blob, canvas, loggedAt } or text only { canvas: null, loggedAt }.
+let photo = null;
 let pickedType = null;
 let result = null;  // analysis result
 let currentMealId = null;
@@ -264,6 +267,7 @@ $("file").addEventListener("change", async (e) => {
     const loggedAt = new Date();
     const resized = await resizeImage(file, 1568);
     photo = { ...resized, loggedAt };
+    $("note").placeholder = "Optional note, e.g. 'large bowl, extra ghee'";
     $("drop").innerHTML = "";
     const img = document.createElement("img");
     img.src = URL.createObjectURL(resized.blob);
@@ -271,14 +275,47 @@ $("file").addEventListener("change", async (e) => {
     $("drop").appendChild(img);
     pickedType = suggestType(loggedAt);
     showTypePicker(true);
-    $("analyze").disabled = false;
-    $("result").classList.add("hidden");
-    $("share").classList.add("hidden");
-    result = null; currentMealId = null;
+    clearLastResult();
+    updateAnalyzeButton();
   } catch {
     $("error").textContent = "Couldn't read that image. Try a JPG or PNG.";
   }
 });
+
+// Text-only meals: typing a description (with no photo picked) starts a new entry.
+$("note").addEventListener("input", () => {
+  const text = $("note").value.trim();
+  if (text && (!photo || result)) {
+    // Start a fresh text-only meal (also after a previous meal was analyzed).
+    if (result && photo?.canvas) resetDrop();
+    photo = { canvas: null, loggedAt: new Date() };
+    pickedType = suggestType(photo.loggedAt);
+    showTypePicker(true);
+    clearLastResult();
+  } else if (!text && photo && !photo.canvas && !result) {
+    photo = null;
+    $("typeBox").classList.add("hidden");
+  }
+  updateAnalyzeButton();
+});
+
+function updateAnalyzeButton() {
+  const hasText = $("note").value.trim().length > 0;
+  $("analyze").disabled = !photo || result != null || (!photo.canvas && !hasText);
+  $("analyze").textContent = photo && !photo.canvas && !result ? "Estimate from description" : "Analyze calories";
+}
+
+function clearLastResult() {
+  $("result").classList.add("hidden");
+  $("share").classList.add("hidden");
+  $("error").textContent = "";
+  result = null; currentMealId = null; sharePhoto = null;
+}
+
+function resetDrop() {
+  $("drop").innerHTML = "<span>📷 Tap to choose a photo from your gallery</span>";
+  $("note").placeholder = "No photo? Describe what you ate, e.g. '2 rotis, 1 bowl dal, a little rice'";
+}
 
 function showTypePicker(suggested) {
   $("typeBox").classList.remove("hidden");
@@ -328,8 +365,10 @@ function resizeImage(file, maxSide) {
 
 // ---------- Analyze ----------
 $("analyze").addEventListener("click", async () => {
-  if (!photo) return;
+  const note = $("note").value.trim();
+  if (!photo || (!photo.canvas && !note)) return;
   const btn = $("analyze");
+  const label = btn.textContent;
   btn.disabled = true;
   btn.innerHTML = '<span class="spinner"></span>Analyzing…';
   $("error").textContent = "";
@@ -337,21 +376,22 @@ $("analyze").addEventListener("click", async () => {
     const res = await fetch("/api/analyze", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ image: photo.base64, mediaType: "image/jpeg", note: $("note").value.trim() }),
+      body: JSON.stringify(photo.canvas ? { image: photo.base64, mediaType: "image/jpeg", note } : { note }),
     });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(data.error || "Something went wrong.");
-    if (!data.is_food) throw new Error("That doesn't look like food. Try another photo.");
+    if (!data.is_food) throw new Error(photo.canvas ? "That doesn't look like food. Try another photo." : "That doesn't sound like food. Try describing what you ate.");
     result = data;
     photo.loggedAt = new Date();
-    currentMealId = logMeal(data, await makeThumb(photo.canvas));
+    currentMealId = logMeal(data, photo.canvas ? makeThumb(photo.canvas) : "", photo.canvas ? "" : note);
     showResult(data);
     $("note").value = "";
+    if (!photo.canvas) resetDrop();
   } catch (err) {
     $("error").textContent = err.message;
   } finally {
-    btn.disabled = false;
-    btn.textContent = "Analyze calories";
+    btn.textContent = label;
+    updateAnalyzeButton();
   }
 });
 
@@ -374,6 +414,11 @@ function showResult(r) {
   updateSavedLine();
   $("result").classList.remove("hidden");
   $("share").classList.remove("hidden");
+  const textMeal = !photo.canvas;
+  $("shareHint").innerHTML = textMeal
+    ? "Tap <b>Send</b> to open WhatsApp with the calorie summary ready to send."
+    : "Sends the photo with the calories on it. Tap <b>Send</b>, choose <b>WhatsApp</b>, then the contact.";
+  $("shareAny").textContent = textMeal ? "📤 Send to any chat or group" : "📤 Send photo to any chat or group";
   renderContacts();
   $("result").scrollIntoView({ behavior: "smooth", block: "start" });
 }
@@ -391,7 +436,7 @@ function makeThumb(source) {
   return c.toDataURL("image/jpeg", 0.7);
 }
 
-function logMeal(r, thumb) {
+function logMeal(r, thumb, description) {
   const when = photo.loggedAt;
   const id = Date.now();
   const list = loadMeals();
@@ -399,6 +444,7 @@ function logMeal(r, thumb) {
     id, day: dayKey(when), time: when.toISOString(), type: pickedType, name: r.meal_name,
     calories: r.total_calories, protein: r.total_protein_g, carbs: r.total_carbs_g, fat: r.total_fat_g,
     items: r.items.map((i) => ({ name: i.name, portion: i.portion, calories: i.calories })), thumb,
+    ...(description ? { description } : {}),
   });
   saveMeals(list);
   selectedDay = dayKey(when);
@@ -429,6 +475,7 @@ function messageText() {
 
 // The photo with a calorie label drawn on it, so the numbers travel with the picture.
 function labeledPhoto() {
+  if (!photo.canvas) return Promise.resolve(null); // text-only meal: nothing to attach
   const src = photo.canvas, r = result, t = typeOf(pickedType);
   const w = src.width, h = src.height;
   const fs = Math.max(18, Math.round(w * 0.045));
@@ -470,6 +517,11 @@ async function sendWithPhoto(contact) {
   if (file && navigator.canShare && navigator.canShare({ files: [file] })) {
     if (contact) toast(`Choose WhatsApp → ${contact.name}`);
     try { await navigator.share({ files: [file], text }); } catch {}
+    return;
+  }
+  // Text-only meal shared to "any chat": use the share sheet with just the text.
+  if (!file && !contact && navigator.share) {
+    try { await navigator.share({ text }); } catch {}
     return;
   }
   // No file sharing (e.g. a desktop browser): open the chat with the text only.
@@ -533,13 +585,17 @@ function renderContacts() {
     const row = document.createElement("div");
     row.className = "contact";
     row.innerHTML = `<span style="min-width:0"><b></b><br><span class="muted small"></span></span>
-      <span class="row" style="flex:none"><button class="wa">📷 Send</button><button class="ghost small" data-text>Text only</button><button class="ghost" title="Remove">✕</button></span>`;
+      <span class="row" style="flex:none"><button class="wa"></button><button class="ghost small" data-text>Text only</button><button class="ghost" title="Remove">✕</button></span>`;
     row.querySelector("b").textContent = c.name;
     row.querySelector(".muted").textContent = prettyPhone(c.phone);
+    const textMeal = !!photo && !photo.canvas;
+    row.querySelector(".wa").textContent = textMeal ? "💬 Send" : "📷 Send";
     row.querySelector(".wa").onclick = () => sendWithPhoto(c);
+
     row.querySelector("[data-text]").onclick = () => {
       if (result) window.open(`https://wa.me/${c.phone}?text=${encodeURIComponent(messageText())}`, "_blank");
     };
+    if (textMeal) row.querySelector("[data-text]").remove(); // Send already opens the chat directly
     row.querySelector("[title=Remove]").onclick = () => {
       if (!confirm(`Remove ${c.name}?`)) return;
       list.splice(i, 1); store("contacts", list); renderContacts();
@@ -555,7 +611,14 @@ function mealRow(m) {
   row.innerHTML = `<img alt=""><div class="grow"><b></b><span class="muted small"></span><br><select aria-label="Meal type"></select></div>
     <b class="kcal"></b><button class="ghost" title="Remove">✕</button>`;
   const img = row.querySelector("img");
-  if (m.thumb) img.src = m.thumb; else img.remove();
+  if (m.thumb) img.src = m.thumb;
+  else {
+    const ph = document.createElement("div");
+    ph.className = "noimg";
+    ph.textContent = m.description ? "✍️" : "🍽️";
+    if (m.description) ph.title = m.description;
+    img.replaceWith(ph);
+  }
   row.querySelector(".grow b").textContent = m.name;
   row.querySelector(".grow .muted").textContent = `${fmtTime(new Date(m.time))} · P ${m.protein} · C ${m.carbs} · F ${m.fat}g`;
   const sel = row.querySelector("select");

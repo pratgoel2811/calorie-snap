@@ -27,6 +27,7 @@ Anyone with the link can use the app, and their photos are billed to your API ke
 
 ## Features
 
+- **No photo? Describe it:** type what you ate (for example "2 rotis, 1 bowl dal, a little rice") and tap **Estimate from description**. Claude estimates the calories from the text alone. When you give no amounts, it assumes one typical serving and says so. With a photo, the same box adds extra detail, like "extra ghee".
 - **Meal type:** every meal is logged at the time you upload it, whenever the photo was taken. Breakfast, Lunch, Snack or Dinner is suggested from the current time: breakfast 4–11 am, lunch 11 am–4 pm, snack 4–7 pm and late night, dinner 7 pm–midnight. You can change the type before or after analyzing, or later from the log.
 - **Today:** your daily total with an optional goal, split by meal type.
 - **Monthly history:** a bar chart of daily totals with the goal line, the average per day, days over goal, and the meals for any day you tap.
