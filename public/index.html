@@ -249,7 +249,7 @@ const mealsOn = (key) => loadMeals().filter((m) => m.day === key);
 const sumCal = (list) => list.reduce((s, m) => s + m.calories, 0);
 
 // ---------- Photo picking ----------
-let photo = null;   // { base64, blob, img, takenAt, fromPhoto }
+let photo = null;   // { base64, blob, canvas, loggedAt }
 let pickedType = null;
 let result = null;  // analysis result
 let currentMealId = null;
@@ -260,17 +260,16 @@ $("file").addEventListener("change", async (e) => {
   if (!file) return;
   $("error").textContent = "";
   try {
-    const exif = await exifDate(file);
-    const lm = file.lastModified ? new Date(file.lastModified) : null;
-    const takenAt = exif || (lm && Date.now() - lm > 5 * 60e3 ? lm : new Date());
+    // Meals are logged at the time you upload, whenever the photo itself was taken.
+    const loggedAt = new Date();
     const resized = await resizeImage(file, 1568);
-    photo = { ...resized, takenAt, fromPhoto: !!exif || takenAt !== null && Date.now() - takenAt > 5 * 60e3 };
+    photo = { ...resized, loggedAt };
     $("drop").innerHTML = "";
     const img = document.createElement("img");
     img.src = URL.createObjectURL(resized.blob);
     img.alt = "Selected meal";
     $("drop").appendChild(img);
-    pickedType = suggestType(takenAt);
+    pickedType = suggestType(loggedAt);
     showTypePicker(true);
     $("analyze").disabled = false;
     $("result").classList.add("hidden");
@@ -293,25 +292,8 @@ function showTypePicker(suggested) {
     b.onclick = () => { pickedType = t.id; showTypePicker(false); onTypeChanged(); };
     box.appendChild(b);
   }
-  if (suggested) $("typeHint").textContent = "Suggested from photo time";
-  const when = photo.takenAt;
-  const k = dayKey(when);
-  $("whenLine").innerHTML = "";
-  const span = document.createElement("span");
-  span.textContent = `🕐 ${photo.fromPhoto ? "Photo taken" : "Logged at"} ${fmtTime(when)}${k === dayKey() ? " today" : ", " + fmtDay(k)}`;
-  $("whenLine").appendChild(span);
-  if (photo.fromPhoto && Date.now() - when > 3 * 3600e3) {
-    const use = document.createElement("button");
-    use.className = "link small";
-    use.style.marginLeft = "8px";
-    use.textContent = "Use now instead";
-    use.onclick = () => {
-      photo.takenAt = new Date(); photo.fromPhoto = false;
-      pickedType = suggestType(photo.takenAt);
-      showTypePicker(true); onTypeChanged();
-    };
-    $("whenLine").appendChild(use);
-  }
+  if (suggested) $("typeHint").textContent = "Suggested from the time now";
+  $("whenLine").textContent = `🕐 Logging for today, ${fmtTime(photo.loggedAt)}`;
 }
 
 // If the meal was already analyzed and saved, update its type in the log.
@@ -319,7 +301,7 @@ function onTypeChanged() {
   if (!currentMealId) return;
   const list = loadMeals();
   const m = list.find((x) => x.id === currentMealId);
-  if (m) { m.type = pickedType; m.time = photo.takenAt.toISOString(); m.day = dayKey(photo.takenAt); saveMeals(list); }
+  if (m) { m.type = pickedType; saveMeals(list); }
   updateSavedLine();
   renderAll();
 }
@@ -344,38 +326,6 @@ function resizeImage(file, maxSide) {
   });
 }
 
-// Read the "date taken" from a JPEG's EXIF data, if present.
-async function exifDate(file) {
-  try {
-    const v = new DataView(await file.slice(0, 256 * 1024).arrayBuffer());
-    if (v.getUint16(0) !== 0xffd8) return null;
-    let off = 2;
-    while (off + 4 < v.byteLength) {
-      const marker = v.getUint16(off);
-      if ((marker & 0xff00) !== 0xff00 || marker === 0xffda) return null;
-      const len = v.getUint16(off + 2);
-      if (marker === 0xffe1 && v.getUint32(off + 4) === 0x45786966) {
-        const t = off + 10;
-        const le = v.getUint16(t) === 0x4949;
-        const u16 = (o) => v.getUint16(t + o, le), u32 = (o) => v.getUint32(t + o, le);
-        const ascii = (o) => { let s = ""; for (let i = 0; i < 19; i++) s += String.fromCharCode(v.getUint8(t + o + i)); return s; };
-        const find = (ifd, tag) => { const n = u16(ifd); for (let i = 0; i < n; i++) { const e = ifd + 2 + i * 12; if (u16(e) === tag) return e; } return -1; };
-        const ifd0 = u32(4);
-        let s = null;
-        const ptr = find(ifd0, 0x8769);
-        if (ptr >= 0) { const e = find(u32(ptr + 8), 0x9003); if (e >= 0) s = ascii(u32(e + 8)); }
-        if (!s) { const e = find(ifd0, 0x0132); if (e >= 0) s = ascii(u32(e + 8)); }
-        const m = s && s.match(/^(\d{4}):(\d\d):(\d\d) (\d\d):(\d\d):(\d\d)/);
-        if (!m) return null;
-        const d = new Date(+m[1], m[2] - 1, +m[3], +m[4], +m[5], +m[6]);
-        return isNaN(d) || d > Date.now() + 864e5 ? null : d;
-      }
-      off += 2 + len;
-    }
-  } catch {}
-  return null;
-}
-
 // ---------- Analyze ----------
 $("analyze").addEventListener("click", async () => {
   if (!photo) return;
@@ -393,6 +343,7 @@ $("analyze").addEventListener("click", async () => {
     if (!res.ok) throw new Error(data.error || "Something went wrong.");
     if (!data.is_food) throw new Error("That doesn't look like food. Try another photo.");
     result = data;
+    photo.loggedAt = new Date();
     currentMealId = logMeal(data, await makeThumb(photo.canvas));
     showResult(data);
     $("note").value = "";
@@ -429,7 +380,7 @@ function showResult(r) {
 
 function updateSavedLine() {
   const t = typeOf(pickedType);
-  $("savedLine").textContent = `Saved as ${t.label}, ${dayName(dayKey(photo.takenAt))}`;
+  $("savedLine").textContent = `Saved as ${t.label}, ${dayName(dayKey(photo.loggedAt))}`;
 }
 
 function makeThumb(source) {
@@ -441,7 +392,7 @@ function makeThumb(source) {
 }
 
 function logMeal(r, thumb) {
-  const when = photo.takenAt;
+  const when = photo.loggedAt;
   const id = Date.now();
   const list = loadMeals();
   list.push({
@@ -469,7 +420,7 @@ function dayTotalsLine(key) {
 }
 
 function messageText() {
-  const r = result, t = typeOf(pickedType), when = photo.takenAt;
+  const r = result, t = typeOf(pickedType), when = photo.loggedAt;
   const lines = r.items.map((it) => `• ${it.name} (${it.portion}): ${it.calories} kcal`);
   return `${t.emoji} *${t.label}* · ${r.meal_name}\n🕐 ${fmtTime(when)}, ${fmtDay(dayKey(when))}\n\n${lines.join("\n")}\n\n` +
          `🔥 *This meal: ~${r.total_calories} kcal*\n💪 Protein ${r.total_protein_g}g · 🍞 Carbs ${r.total_carbs_g}g · 🧈 Fat ${r.total_fat_g}g\n\n` +
@@ -495,7 +446,7 @@ function labeledPhoto() {
   g.fillText(`🔥 ${r.total_calories} kcal`, pad, h + pad * 0.7);
   g.font = `600 ${fs}px system-ui, -apple-system, sans-serif`;
   g.textAlign = "right";
-  g.fillText(`${t.emoji} ${t.label} · ${fmtTime(photo.takenAt)}`, w - pad, h + pad * 0.7 + fs * 0.3);
+  g.fillText(`${t.emoji} ${t.label} · ${fmtTime(photo.loggedAt)}`, w - pad, h + pad * 0.7 + fs * 0.3);
   g.textAlign = "left";
   g.font = `500 ${Math.round(fs * 0.85)}px system-ui, -apple-system, sans-serif`;
   g.fillStyle = "#dcfce7";

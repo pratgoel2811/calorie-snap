@@ -27,7 +27,7 @@ Anyone with the link can use the app, and their photos are billed to your API ke
 
 ## Features
 
-- **Meal type:** Breakfast, Lunch, Snack or Dinner is suggested from the time the photo was taken. The time comes from the photo's EXIF data, or from when you added it if the photo has none. The time ranges are: breakfast 4–11 am, lunch 11 am–4 pm, snack 4–7 pm and late night, dinner 7 pm–midnight. You can change the type before or after analyzing, or later from the log.
+- **Meal type:** every meal is logged at the time you upload it, whenever the photo was taken. Breakfast, Lunch, Snack or Dinner is suggested from the current time: breakfast 4–11 am, lunch 11 am–4 pm, snack 4–7 pm and late night, dinner 7 pm–midnight. You can change the type before or after analyzing, or later from the log.
 - **Today:** your daily total with an optional goal, split by meal type.
 - **Monthly history:** a bar chart of daily totals with the goal line, the average per day, days over goal, and the meals for any day you tap.
 - **WhatsApp with the photo:** tapping **Send** next to a saved contact opens the share sheet with the photo (calories printed on it) and the full summary as the caption. You choose WhatsApp and then the contact. **Text only** opens the chat with that contact directly, without the photo. WhatsApp doesn't let web apps attach a photo to a specific number.
