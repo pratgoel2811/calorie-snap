@@ -89,6 +89,10 @@
   .goal-line { position:absolute; left:0; right:0; border-top:2px dashed var(--muted); opacity:.6; pointer-events:none; }
   .axis { display:grid; gap:2px; font-size:.65rem; color:var(--muted); margin-top:4px; }
   .axis span { text-align:center; }
+  .sheet-bg { position:fixed; inset:0; background:#0007; z-index:20; display:flex; align-items:flex-end; justify-content:center; }
+  .sheet { background:var(--card); width:100%; max-width:520px; border-radius:18px 18px 0 0; padding:16px 16px calc(16px + env(safe-area-inset-bottom)); max-height:80vh; overflow:auto; }
+  .sheet pre { white-space:pre-wrap; font:inherit; font-size:.8rem; color:var(--muted); background:var(--bg); border-radius:10px; padding:10px; max-height:28vh; overflow:auto; margin:8px 0 4px; }
+  .outline { background:transparent; border:1px solid var(--border); width:100%; margin-top:8px; }
   .toast { position:fixed; left:50%; bottom:calc(24px + env(safe-area-inset-bottom)); transform:translateX(-50%); background:#1c1f1d; color:#fff; padding:10px 16px; border-radius:12px; font-size:.9rem; max-width:90vw; z-index:10; box-shadow:0 4px 16px #0003; }
   .spinner { width:18px; height:18px; border:3px solid #fff6; border-top-color:#fff; border-radius:50%; display:inline-block; animation:spin 1s linear infinite; vertical-align:middle; margin-right:8px; }
   @keyframes spin { to { transform: rotate(360deg); } }
@@ -114,6 +118,7 @@
     <div class="macro-head"><span>Protein · Carbs · Fat</span><span class="small" style="text-transform:none; letter-spacing:0; font-weight:500">share of calories</span></div>
     <div class="macro-bar" id="macroBar" role="img"></div>
     <div class="macro-tiles" id="macroTiles"></div>
+    <button class="wa hidden" id="sendToday" style="width:100%; margin-top:12px">📤 Send today's summary</button>
     <div id="todayMeals"></div>
     <p class="muted" id="todayEmpty">No meals logged today. Add a photo or describe a meal below.</p>
   </section>
@@ -200,6 +205,15 @@
     </form>
   </section>
 </main>
+<div class="sheet-bg hidden" id="sheetBg">
+  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="sheetTitle">
+    <div class="row between"><h3 id="sheetTitle"></h3><button class="ghost" id="sheetClose" aria-label="Close">✕</button></div>
+    <pre id="sheetPreview"></pre>
+    <div id="sheetContacts"></div>
+    <p class="muted small hidden" id="sheetNoContacts">No saved contacts yet. Add them under <b>My WhatsApp contacts</b>, or send to any chat below.</p>
+    <button class="outline" id="sheetAny">📤 Send to any chat or group</button>
+  </div>
+</div>
 <div class="toast hidden" id="toast"></div>
 
 <script>
@@ -523,6 +537,69 @@ function labeledPhoto() {
 let sharePhoto = null;
 async function prepareShare() { sharePhoto = result ? await labeledPhoto() : null; }
 
+// ---------- Daily summary ----------
+function daySummaryText(key) {
+  const list = mealsOn(key).sort((a, b) => a.time.localeCompare(b.time));
+  const total = sumCal(list);
+  const goal = loadGoal();
+  const when = key === dayKey() ? "Today" : key === dayKey(new Date(Date.now() - 864e5)) ? "Yesterday" : "";
+  let out = `📊 *Daily summary · ${when ? when + ", " : ""}${fmtDay(key)}*\n`;
+  out += `🔥 *Total: ${total} kcal*`;
+  if (goal) out += ` of ${goal} goal (${goal >= total ? goal - total + " left" : total - goal + " over"})`;
+  out += "\n";
+  for (const t of TYPES) {
+    const group = list.filter((m) => m.type === t.id);
+    if (!group.length) continue;
+    out += `\n${t.emoji} *${t.label}* · ${sumCal(group)} kcal\n`;
+    out += group.map((m) => `• ${m.name}: ${m.calories} kcal`).join("\n") + "\n";
+  }
+  const mt = macroTotals(list);
+  if (mt.any) {
+    out += `\n💪 Protein ${mt.grams.protein}g (${mt.pct.protein}%) · 🍞 Carbs ${mt.grams.carbs}g (${mt.pct.carbs}%) · 🧈 Fat ${mt.grams.fat}g (${mt.pct.fat}%)\n`;
+  }
+  return out + "\n_Sent from Calorie Snap_";
+}
+
+let sheetDay = null;
+function openDaySheet(key) {
+  if (!mealsOn(key).length) { toast("Nothing logged that day yet."); return; }
+  sheetDay = key;
+  $("sheetTitle").textContent = key === dayKey() ? "Send today's summary" : `Send summary · ${fmtDay(key)}`;
+  $("sheetPreview").textContent = daySummaryText(key);
+  const box = $("sheetContacts");
+  box.innerHTML = "";
+  const list = loadContacts();
+  $("sheetNoContacts").classList.toggle("hidden", list.length > 0);
+  for (const c of list) {
+    const row = document.createElement("div");
+    row.className = "contact";
+    row.innerHTML = `<span style="min-width:0"><b></b><br><span class="muted small"></span></span><button class="wa">💬 Send</button>`;
+    row.querySelector("b").textContent = c.name;
+    row.querySelector(".muted").textContent = prettyPhone(c.phone);
+    row.querySelector("button").onclick = () => {
+      window.open(`https://wa.me/${c.phone}?text=${encodeURIComponent(daySummaryText(sheetDay))}`, "_blank");
+      closeSheet();
+    };
+    box.appendChild(row);
+  }
+  $("sheetBg").classList.remove("hidden");
+  document.body.style.overflow = "hidden";
+}
+function closeSheet() {
+  $("sheetBg").classList.add("hidden");
+  document.body.style.overflow = "";
+}
+$("sendToday").addEventListener("click", () => openDaySheet(dayKey()));
+$("sheetClose").addEventListener("click", closeSheet);
+$("sheetBg").addEventListener("click", (e) => { if (e.target === $("sheetBg")) closeSheet(); });
+document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeSheet(); });
+$("sheetAny").addEventListener("click", async () => {
+  const text = daySummaryText(sheetDay);
+  closeSheet();
+  if (navigator.share) { try { await navigator.share({ text }); } catch {} }
+  else window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, "_blank");
+});
+
 async function sendWithPhoto(contact) {
   if (!result) return;
   const text = messageText();
@@ -729,6 +806,7 @@ function renderToday() {
     $("todaySplit").appendChild(d);
   }
   renderMacros(list);
+  $("sendToday").classList.toggle("hidden", list.length === 0);
   renderGroupedMeals($("todayMeals"), list);
   $("todayEmpty").classList.toggle("hidden", list.length > 0);
 }
@@ -815,6 +893,13 @@ function renderMonth() {
   macroLine.className = "muted small";
   macroLine.textContent = MACROS.map((m) => `${m.label} ${mt.grams[m.key]}g (${mt.pct[m.key]}%)`).join(" · ");
   box.appendChild(macroLine);
+  const sendDay = document.createElement("button");
+  sendDay.className = "link small";
+  sendDay.style.margin = "6px 0 2px";
+  sendDay.textContent = `📤 Send ${selectedDay === dayKey() ? "today's" : "this day's"} summary`;
+  const k = selectedDay;
+  sendDay.onclick = () => openDaySheet(k);
+  box.appendChild(sendDay);
   const inner = document.createElement("div");
   renderGroupedMeals(inner, list);
   box.appendChild(inner);
