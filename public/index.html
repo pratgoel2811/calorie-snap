@@ -58,6 +58,15 @@
   .split { display:grid; grid-template-columns:repeat(4,1fr); gap:6px; margin-top:12px; }
   .split div { background:var(--bg); border-radius:10px; padding:6px 4px; text-align:center; font-size:.75rem; color:var(--muted); }
   .split span, .split b { display:block; white-space:nowrap; }
+  :root { --protein:#2563eb; --carbs:#d97706; --fat:#db2777; }
+  @media (prefers-color-scheme: dark) { :root { --protein:#60a5fa; --carbs:#fbbf24; --fat:#f472b6; } }
+  .macro-head { display:flex; justify-content:space-between; align-items:baseline; margin-top:14px; font-size:.8rem; font-weight:700; text-transform:uppercase; letter-spacing:.04em; color:var(--muted); }
+  .macro-bar { display:flex; height:10px; border-radius:5px; overflow:hidden; background:var(--stub); margin:6px 0 8px; gap:2px; }
+  .macro-bar div { height:100%; transition:width .3s; }
+  .macro-tiles { display:grid; grid-template-columns:repeat(3,1fr); gap:6px; }
+  .macro-tiles div { background:var(--bg); border-radius:10px; padding:6px 8px; font-size:.75rem; color:var(--muted); }
+  .macro-tiles b { display:block; font-size:1rem; color:var(--text); }
+  .dot { display:inline-block; width:8px; height:8px; border-radius:50%; margin-right:4px; vertical-align:middle; }
   .split b { font-size:1rem; color:var(--text); }
   .group-title { display:flex; justify-content:space-between; font-size:.8rem; font-weight:700; text-transform:uppercase; letter-spacing:.04em; color:var(--muted); margin:14px 0 2px; }
   .meal { display:flex; align-items:center; gap:10px; padding:8px 0; border-top:1px solid var(--border); }
@@ -102,6 +111,9 @@
     <div class="bar"><div id="todayBar"></div></div>
     <div class="muted small" id="todayLeft"></div>
     <div class="split" id="todaySplit"></div>
+    <div class="macro-head"><span>Protein · Carbs · Fat</span><span class="small" style="text-transform:none; letter-spacing:0; font-weight:500">share of calories</span></div>
+    <div class="macro-bar" id="macroBar" role="img"></div>
+    <div class="macro-tiles" id="macroTiles"></div>
     <div id="todayMeals"></div>
     <p class="muted" id="todayEmpty">No meals logged today. Add a photo or describe a meal below.</p>
   </section>
@@ -462,6 +474,8 @@ function dayTotalsLine(key) {
   if (goal) line += ` of ${goal} (${goal >= total ? goal - total + " left" : total - goal + " over"})`;
   const parts = TYPES.map((t) => [t, sumCal(list.filter((m) => m.type === t.id))]).filter(([, c]) => c > 0);
   if (parts.length) line += "\n" + parts.map(([t, c]) => `${t.emoji} ${t.label} ${c}`).join(" · ");
+  const mt = macroTotals(list);
+  if (mt.any) line += `\n💪 Protein ${mt.grams.protein}g · 🍞 Carbs ${mt.grams.carbs}g · 🧈 Fat ${mt.grams.fat}g`;
   return line;
 }
 
@@ -656,6 +670,42 @@ function renderGroupedMeals(container, list) {
 }
 
 // ---------- Today ----------
+const MACROS = [
+  { key: "protein", label: "Protein", kcalPerG: 4 },
+  { key: "carbs",   label: "Carbs",   kcalPerG: 4 },
+  { key: "fat",     label: "Fat",     kcalPerG: 9 },
+];
+
+// Grams of protein/carbs/fat for a list of meals, plus each one's share of their calories.
+function macroTotals(list) {
+  const grams = Object.fromEntries(MACROS.map((m) => [m.key, list.reduce((s, x) => s + (Number(x[m.key]) || 0), 0)]));
+  const kcal = MACROS.reduce((s, m) => s + grams[m.key] * m.kcalPerG, 0);
+  const pct = Object.fromEntries(MACROS.map((m) => [m.key, kcal ? Math.round((grams[m.key] * m.kcalPerG / kcal) * 100) : 0]));
+  return { grams, pct, any: kcal > 0 };
+}
+
+function renderMacros(list) {
+  const { grams, pct, any } = macroTotals(list);
+  const bar = $("macroBar"), tiles = $("macroTiles");
+  bar.innerHTML = ""; tiles.innerHTML = "";
+  for (const m of MACROS) {
+    if (any) {
+      const seg = document.createElement("div");
+      seg.style.width = pct[m.key] + "%";
+      seg.style.background = `var(--${m.key})`;
+      bar.appendChild(seg);
+    }
+    const t = document.createElement("div");
+    t.innerHTML = `<span class="dot"></span><span></span><b></b><span></span>`;
+    t.children[0].style.background = `var(--${m.key})`;
+    t.children[1].textContent = m.label;
+    t.children[2].textContent = `${grams[m.key]}g`;
+    t.children[3].textContent = any ? `${pct[m.key]}% of kcal` : "–";
+    tiles.appendChild(t);
+  }
+  bar.setAttribute("aria-label", any ? MACROS.map((m) => `${m.label} ${pct[m.key]}%`).join(", ") : "No meals yet");
+}
+
 function renderToday() {
   const key = dayKey();
   const list = mealsOn(key);
@@ -678,6 +728,7 @@ function renderToday() {
     d.children[2].textContent = t.label;
     $("todaySplit").appendChild(d);
   }
+  renderMacros(list);
   renderGroupedMeals($("todayMeals"), list);
   $("todayEmpty").classList.toggle("hidden", list.length > 0);
 }
@@ -759,6 +810,11 @@ function renderMonth() {
     box.appendChild(p);
     return;
   }
+  const mt = macroTotals(list);
+  const macroLine = document.createElement("div");
+  macroLine.className = "muted small";
+  macroLine.textContent = MACROS.map((m) => `${m.label} ${mt.grams[m.key]}g (${mt.pct[m.key]}%)`).join(" · ");
+  box.appendChild(macroLine);
   const inner = document.createElement("div");
   renderGroupedMeals(inner, list);
   box.appendChild(inner);
