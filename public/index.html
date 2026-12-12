@@ -55,6 +55,11 @@
   .chip { background:var(--bg); border:1px solid var(--border); border-radius:12px; padding:8px 4px; font-size:.8rem; font-weight:600; text-align:center; }
   .chip span { display:block; font-size:1.2rem; margin-bottom:2px; }
   .chip.on { background:var(--accent-2); border-color:var(--accent); color:var(--accent); }
+  .daychips { display:grid; grid-template-columns:1fr 1fr 1.3fr; gap:6px; }
+  .daychips .chip { padding:9px 4px; }
+  input[type=date] { width:100%; margin-top:8px; padding:9px 12px; border-radius:10px; border:1px solid var(--border); background:var(--bg); color:var(--text); font:inherit; }
+  .past-banner { margin-top:8px; padding:8px 10px; border-radius:10px; background:#fef3c7; color:#92400e; font-size:.85rem; font-weight:600; }
+  @media (prefers-color-scheme: dark) { .past-banner { background:#3b2a07; color:#fcd34d; } }
   .split { display:grid; grid-template-columns:repeat(4,1fr); gap:6px; margin-top:12px; }
   .split div { background:var(--bg); border-radius:10px; padding:6px 4px; text-align:center; font-size:.75rem; color:var(--muted); }
   .split span, .split b { display:block; white-space:nowrap; }
@@ -125,8 +130,16 @@
 
   <!-- Add a meal -->
   <section class="card">
-    <h3 style="margin-bottom:12px">Add a meal</h3>
-    <label class="drop" id="drop" for="file">
+    <h3 style="margin-bottom:10px">Add a meal</h3>
+    <div class="row between" style="margin-bottom:6px"><b>When did you eat it?</b></div>
+    <div class="daychips" id="dayChips">
+      <button type="button" class="chip" data-day="today">Today</button>
+      <button type="button" class="chip" data-day="yesterday">Yesterday</button>
+      <button type="button" class="chip" data-day="other" id="otherDayChip">📅 Other day</button>
+    </div>
+    <input type="date" id="dayPicker" class="hidden" aria-label="Pick the day you ate it">
+    <div class="past-banner hidden" id="pastBanner"></div>
+    <label class="drop" id="drop" for="file" style="margin-top:12px">
       <span>📷 Tap to choose a photo from your gallery</span>
     </label>
     <input type="file" id="file" accept="image/*">
@@ -280,6 +293,82 @@ const sumCal = (list) => list.reduce((s, m) => s + m.calories, 0);
 // The meal being added: from a photo { base64, blob, canvas, loggedAt } or text only { canvas: null, loggedAt }.
 let photo = null;
 let pickedType = null;
+// Day the next meal is logged to: null means "today" (stays correct if the app is left open past midnight).
+let logDay = null;
+const targetDay = () => logDay || dayKey();
+const isPastDay = () => targetDay() !== dayKey();
+const TYPICAL_TIME = { breakfast: [8, 30], lunch: [13, 0], snack: [17, 0], dinner: [20, 0] };
+
+// When the meal is logged: now for today, or a typical time for that meal on an earlier day.
+function mealTime(type) {
+  if (!isPastDay()) return new Date();
+  const [y, m, d] = targetDay().split("-").map(Number);
+  const [h, min] = TYPICAL_TIME[type] || [13, 0];
+  return new Date(y, m - 1, d, h, min);
+}
+
+function setLogDay(key) {
+  logDay = !key || key === dayKey() ? null : key;
+  renderDayChooser();
+  if (!photo) return;
+  if (result) {
+    // The meal on screen is already saved; picking a day is for the next meal, so start fresh.
+    clearLastResult();
+    resetDrop();
+    photo = null;
+    $("typeBox").classList.add("hidden");
+    updateAnalyzeButton();
+    return;
+  }
+  photo.loggedAt = mealTime(pickedType);
+  showTypePicker(false);
+}
+
+function renderDayChooser() {
+  const k = targetDay(), today = dayKey(), yest = dayKey(new Date(Date.now() - 864e5));
+  const which = k === today ? "today" : k === yest ? "yesterday" : "other";
+  for (const b of $("dayChips").children) b.classList.toggle("on", b.dataset.day === which);
+  $("otherDayChip").textContent = which === "other" ? "📅 " + fmtDay(k) : "📅 Other day";
+  $("dayPicker").max = today;
+  $("dayPicker").value = k;
+  $("dayPicker").classList.toggle("hidden", which !== "other");
+  $("pastBanner").classList.toggle("hidden", which === "today");
+  $("pastBanner").textContent = `Adding to ${which === "yesterday" ? "yesterday" : fmtDay(k)}, not today`;
+}
+
+for (const b of document.querySelectorAll("#dayChips .chip")) {
+  b.addEventListener("click", () => {
+    const d = b.dataset.day;
+    if (d === "today") setLogDay(null);
+    else if (d === "yesterday") setLogDay(dayKey(new Date(Date.now() - 864e5)));
+    else {
+      $("dayPicker").classList.remove("hidden");
+      if (!isPastDay() || targetDay() === dayKey(new Date(Date.now() - 864e5))) {
+        // Start the picker two days back so it's clearly a different day; the user picks the real one.
+        setLogDay(dayKey(new Date(Date.now() - 2 * 864e5)));
+      }
+      try { $("dayPicker").showPicker(); } catch { $("dayPicker").focus(); }
+    }
+  });
+}
+$("dayPicker").addEventListener("change", () => {
+  const v = $("dayPicker").value;
+  if (!v) return;
+  if (v > dayKey()) { toast("You can't log meals for a future day."); renderDayChooser(); return; }
+  setLogDay(v);
+});
+
+// If the meal on screen was already saved, move it to the chosen day/meal time.
+function moveCurrentMeal() {
+  if (!currentMealId) return;
+  const list = loadMeals();
+  const m = list.find((x) => x.id === currentMealId);
+  if (m) { m.type = pickedType; m.day = dayKey(photo.loggedAt); m.time = photo.loggedAt.toISOString(); saveMeals(list); }
+  selectedDay = dayKey(photo.loggedAt);
+  viewMonth = new Date(photo.loggedAt.getFullYear(), photo.loggedAt.getMonth(), 1);
+  updateSavedLine();
+  renderAll();
+}
 let result = null;  // analysis result
 let currentMealId = null;
 
@@ -290,8 +379,9 @@ $("file").addEventListener("change", async (e) => {
   $("error").textContent = "";
   try {
     // Meals are logged at the time you upload, whenever the photo itself was taken.
-    const loggedAt = new Date();
     const resized = await resizeImage(file, 1568);
+    pickedType = suggestType(new Date());
+    const loggedAt = mealTime(pickedType);
     photo = { ...resized, loggedAt };
     $("note").placeholder = "Optional note, e.g. 'large bowl, extra ghee'";
     $("drop").innerHTML = "";
@@ -299,7 +389,6 @@ $("file").addEventListener("change", async (e) => {
     img.src = URL.createObjectURL(resized.blob);
     img.alt = "Selected meal";
     $("drop").appendChild(img);
-    pickedType = suggestType(loggedAt);
     showTypePicker(true);
     clearLastResult();
     updateAnalyzeButton();
@@ -314,8 +403,8 @@ $("note").addEventListener("input", () => {
   if (text && (!photo || result)) {
     // Start a fresh text-only meal (also after a previous meal was analyzed).
     if (result && photo?.canvas) resetDrop();
-    photo = { canvas: null, loggedAt: new Date() };
-    pickedType = suggestType(photo.loggedAt);
+    pickedType = suggestType(new Date());
+    photo = { canvas: null, loggedAt: mealTime(pickedType) };
     showTypePicker(true);
     clearLastResult();
   } else if (!text && photo && !photo.canvas && !result) {
@@ -355,13 +444,17 @@ function showTypePicker(suggested) {
     b.onclick = () => { pickedType = t.id; showTypePicker(false); onTypeChanged(); };
     box.appendChild(b);
   }
-  if (suggested) $("typeHint").textContent = "Suggested from the time now";
-  $("whenLine").textContent = `🕐 Logging for today, ${fmtTime(photo.loggedAt)}`;
+  $("typeHint").textContent = isPastDay() ? "Choose which meal it was" : suggested ? "Suggested from the time now" : "";
+  $("whenLine").textContent = isPastDay()
+    ? `📅 Adding to ${dayName(targetDay())}`
+    : `🕐 Logging for today, ${fmtTime(photo.loggedAt)}`;
 }
 
 // If the meal was already analyzed and saved, update its type in the log.
 function onTypeChanged() {
-  if (!currentMealId) return;
+  if (isPastDay() && photo) photo.loggedAt = mealTime(pickedType);
+  if (!currentMealId) { if (photo && isPastDay()) showTypePicker(false); return; }
+  if (isPastDay()) return moveCurrentMeal();
   const list = loadMeals();
   const m = list.find((x) => x.id === currentMealId);
   if (m) { m.type = pickedType; saveMeals(list); }
@@ -408,7 +501,7 @@ $("analyze").addEventListener("click", async () => {
     if (!res.ok) throw new Error(data.error || "Something went wrong.");
     if (!data.is_food) throw new Error(photo.canvas ? "That doesn't look like food. Try another photo." : "That doesn't sound like food. Try describing what you ate.");
     result = data;
-    photo.loggedAt = new Date();
+    photo.loggedAt = mealTime(pickedType);
     currentMealId = logMeal(data, photo.canvas ? makeThumb(photo.canvas) : "", photo.canvas ? "" : note);
     showResult(data);
     $("note").value = "";
@@ -484,7 +577,7 @@ function dayTotalsLine(key) {
   const list = mealsOn(key);
   const total = sumCal(list);
   const goal = loadGoal();
-  let line = `📅 ${dayName(key)} so far: ${total} kcal`;
+  let line = key === dayKey() ? `📅 Today so far: ${total} kcal` : `📅 ${dayName(key)}'s total: ${total} kcal`;
   if (goal) line += ` of ${goal} (${goal >= total ? goal - total + " left" : total - goal + " over"})`;
   const parts = TYPES.map((t) => [t, sumCal(list.filter((m) => m.type === t.id))]).filter(([, c]) => c > 0);
   if (parts.length) line += "\n" + parts.map(([t, c]) => `${t.emoji} ${t.label} ${c}`).join(" · ");
@@ -881,11 +974,22 @@ function renderMonth() {
   head.children[0].textContent = dayName(selectedDay);
   head.children[1].textContent = `${sumCal(list)} kcal`;
   box.appendChild(head);
+  const addHere = document.createElement("button");
+  addHere.className = "link small";
+  addHere.style.margin = "6px 16px 2px 0";
+  addHere.textContent = selectedDay === dayKey() ? "➕ Add a meal" : "➕ Add a meal to this day";
+  const addKey = selectedDay;
+  addHere.onclick = () => {
+    setLogDay(addKey);
+    $("dayChips").closest(".card").scrollIntoView({ behavior: "smooth", block: "start" });
+    toast(addKey === dayKey() ? "Adding to today" : `Adding to ${fmtDay(addKey)}`);
+  };
   if (!list.length) {
     const p = document.createElement("p");
     p.className = "muted small";
     p.textContent = "Nothing logged this day.";
     box.appendChild(p);
+    box.appendChild(addHere);
     return;
   }
   const mt = macroTotals(list);
@@ -899,6 +1003,7 @@ function renderMonth() {
   sendDay.textContent = `📤 Send ${selectedDay === dayKey() ? "today's" : "this day's"} summary`;
   const k = selectedDay;
   sendDay.onclick = () => openDaySheet(k);
+  box.appendChild(addHere);
   box.appendChild(sendDay);
   const inner = document.createElement("div");
   renderGroupedMeals(inner, list);
@@ -951,7 +1056,8 @@ function renderAll() {
 renderContacts();
 renderAll();
 // Refresh "Today" when the app is reopened on a new day.
-document.addEventListener("visibilitychange", () => { if (!document.hidden) renderAll(); });
+document.addEventListener("visibilitychange", () => { if (!document.hidden) { renderAll(); renderDayChooser(); } });
+renderDayChooser();
 </script>
 </body>
 </html>

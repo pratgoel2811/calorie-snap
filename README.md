@@ -27,6 +27,7 @@ Anyone with the link can use the app, and their photos are billed to your API ke
 
 ## Features
 
+- **Earlier days:** under **When did you eat it?** in Add a meal, choose Today, Yesterday or **Other day** (any past date). A yellow banner shows when you're not adding to today. On an earlier day the meal gets a typical time for its type (Breakfast 8:30 AM, Lunch 1 PM, Snack 5 PM, Dinner 8 PM). In History, **Add a meal to this day** opens Add a meal set to that date. The choice goes back to Today when the app is reopened.
 - **No photo? Describe it:** type what you ate (for example "2 rotis, 1 bowl dal, a little rice") and tap **Estimate from description**. Claude estimates the calories from the text alone. When you give no amounts, it assumes one typical serving and says so. With a photo, the same box adds extra detail, like "extra ghee".
 - **Meal type:** every meal is logged at the time you upload it, whenever the photo was taken. Breakfast, Lunch, Snack or Dinner is suggested from the current time: breakfast 4–11 am, lunch 11 am–4 pm, snack 4–7 pm and late night, dinner 7 pm–midnight. You can change the type before or after analyzing, or later from the log.
 - **Today:** your daily total with an optional goal, split by meal type, followed by the day's protein, carbs and fat in grams and as a share of calories (protein and carbs count 4 kcal per gram, fat 9). The same breakdown is in each day of History and in the WhatsApp message.
