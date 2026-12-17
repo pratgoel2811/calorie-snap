@@ -27,6 +27,8 @@ Anyone with the link can use the app, and their photos are billed to your API ke
 
 ## Features
 
+- **Camera or gallery:** **📸 Take photo** opens the phone's camera directly; **🖼️ From gallery** picks an existing photo.
+- **Usual items:** save foods you eat often (like a cafe latte with oat milk) under **⭐ My usual items**. Type the numbers, tap **✨ Estimate calories with AI**, or tap **⭐ Save as a usual item** after analyzing a meal. They show as chips under **⭐ Usual items** in Add a meal: tap one, pick the meal type and the servings (½ to 10), and it's added to the selected day without using the AI. Usual items are included in backups.
 - **Earlier days:** under **When did you eat it?** in Add a meal, choose Today, Yesterday or **Other day** (any past date). A yellow banner shows when you're not adding to today. On an earlier day the meal gets a typical time for its type (Breakfast 8:30 AM, Lunch 1 PM, Snack 5 PM, Dinner 8 PM). In History, **Add a meal to this day** opens Add a meal set to that date. The choice goes back to Today when the app is reopened.
 - **No photo? Describe it:** type what you ate (for example "2 rotis, 1 bowl dal, a little rice") and tap **Estimate from description**. Claude estimates the calories from the text alone. When you give no amounts, it assumes one typical serving and says so. With a photo, the same box adds extra detail, like "extra ghee".
 - **Meal type:** every meal is logged at the time you upload it, whenever the photo was taken. Breakfast, Lunch, Snack or Dinner is suggested from the current time: breakfast 4–11 am, lunch 11 am–4 pm, snack 4–7 pm and late night, dinner 7 pm–midnight. You can change the type before or after analyzing, or later from the log.

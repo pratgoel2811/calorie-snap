@@ -25,6 +25,22 @@
   .card { background:var(--card); border:1px solid var(--border); border-radius:16px; padding:16px; margin-bottom:16px; }
   .drop { display:flex; flex-direction:column; align-items:center; justify-content:center; gap:8px; min-height:160px; border:2px dashed var(--border); border-radius:12px; cursor:pointer; text-align:center; color:var(--muted); overflow:hidden; }
   .drop img { width:100%; max-height:340px; object-fit:cover; border-radius:10px; }
+  .photo-btns { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:8px; }
+  .photo-btns label { display:flex; align-items:center; justify-content:center; gap:6px; padding:11px 8px; border-radius:12px; font-weight:600; cursor:pointer; text-align:center; }
+  .photo-btns .cam { background:var(--accent); color:#fff; }
+  .photo-btns .gal { background:var(--bg); border:1px solid var(--border); }
+  .usual-row { display:flex; gap:8px; overflow-x:auto; padding:2px 0 6px; margin:0 -2px; scrollbar-width:none; }
+  .usual-row::-webkit-scrollbar { display:none; }
+  .usual-chip { flex:none; background:var(--bg); border:1px solid var(--border); border-radius:12px; padding:8px 12px; text-align:left; font-size:.85rem; max-width:200px; }
+  .usual-chip b { display:block; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .usual-chip span { color:var(--muted); font-size:.75rem; font-weight:500; }
+  .usual-chip.manage { color:var(--accent); display:flex; align-items:center; }
+  .stepper { display:flex; align-items:center; gap:12px; }
+  .stepper button { width:40px; height:40px; padding:0; border-radius:50%; background:var(--bg); border:1px solid var(--border); font-size:1.2rem; }
+  .macro-inputs { display:grid; grid-template-columns:repeat(4,1fr); gap:6px; margin-top:8px; }
+  .macro-inputs label { font-size:.7rem; color:var(--muted); }
+  .macro-inputs input { width:100%; padding:8px 6px; border-radius:8px; border:1px solid var(--border); background:var(--bg); color:var(--text); font-size:.95rem; margin-top:2px; }
+  .save-usual { background:transparent; border:1px solid var(--accent); color:var(--accent); width:100%; margin-top:10px; padding:10px; }
   input[type=file] { display:none; }
   input[type=text], input[type=tel], textarea { width:100%; padding:10px 12px; border-radius:10px; border:1px solid var(--border); background:var(--bg); color:var(--text); font-size:1rem; }
   select { font:inherit; font-size:.85rem; padding:4px 6px; border-radius:8px; border:1px solid var(--border); background:var(--bg); color:var(--text); }
@@ -139,10 +155,20 @@
     </div>
     <input type="date" id="dayPicker" class="hidden" aria-label="Pick the day you ate it">
     <div class="past-banner hidden" id="pastBanner"></div>
-    <label class="drop" id="drop" for="file" style="margin-top:12px">
-      <span>📷 Tap to choose a photo from your gallery</span>
+    <div style="margin-top:12px">
+      <div class="row between" style="margin-bottom:6px"><b>⭐ Usual items</b><span class="muted small">tap to add</span></div>
+      <div class="usual-row" id="usualRow"></div>
+    </div>
+    <div class="muted small" style="margin:8px 0 6px; font-weight:600">Or a new meal</div>
+    <label class="drop" id="drop" for="file">
+      <span>Take a photo of your meal, or choose one from your gallery</span>
     </label>
+    <div class="photo-btns">
+      <label for="camera" class="cam">📸 Take photo</label>
+      <label for="file" class="gal">🖼️ From gallery</label>
+    </div>
     <input type="file" id="file" accept="image/*">
+    <input type="file" id="camera" accept="image/*" capture="environment">
     <div id="typeBox" class="hidden" style="margin-top:12px">
       <div class="row between"><b>Meal</b><span class="muted small" id="typeHint"></span></div>
       <div class="chips" id="typeChips"></div>
@@ -170,6 +196,7 @@
     <ul class="items" id="items"></ul>
     <p class="muted" id="notes"></p>
     <p class="muted small">✅ <span id="savedLine"></span> · Estimates from a photo can be off by 20% or more.</p>
+    <button class="save-usual" id="saveUsual">⭐ Save as a usual item</button>
   </section>
 
   <!-- Send -->
@@ -204,6 +231,28 @@
     <p class="muted small" style="margin-bottom:0">Your history is saved on this phone. Download a backup now and then to keep it safe.</p>
   </section>
 
+  <!-- Usual items -->
+  <section class="card" id="usualCard">
+    <h3>⭐ My usual items</h3>
+    <p class="muted small" style="margin:4px 0 8px">Things you eat often, like your morning latte. Add them to any day in one tap from <b>Add a meal</b>.</p>
+    <div id="usualList"></div>
+    <p class="muted" id="noUsual">No usual items yet.</p>
+    <form id="usualForm" style="margin-top:12px">
+      <b id="usualFormTitle" style="font-size:.9rem">Add a usual item</b>
+      <input type="text" id="uName" maxlength="80" placeholder="e.g. Cafe latte with oat milk (grande)" autocomplete="off" style="margin-top:8px">
+      <button type="button" class="link small" id="uEstimate" style="margin-top:8px">✨ Estimate calories with AI</button>
+      <div class="macro-inputs">
+        <label>kcal<input type="number" id="uCal" inputmode="numeric" min="0" max="5000"></label>
+        <label>Protein g<input type="number" id="uP" inputmode="numeric" min="0" max="500"></label>
+        <label>Carbs g<input type="number" id="uC" inputmode="numeric" min="0" max="500"></label>
+        <label>Fat g<input type="number" id="uF" inputmode="numeric" min="0" max="500"></label>
+      </div>
+      <p class="error small" id="uError" style="margin:6px 0 0"></p>
+      <button class="primary" type="submit" id="uSave">Save item</button>
+      <button class="ghost small hidden" type="button" id="uCancel" style="width:100%">Cancel editing</button>
+    </form>
+  </section>
+
   <!-- Contacts -->
   <section class="card">
     <h3>My WhatsApp contacts</h3>
@@ -218,6 +267,21 @@
     </form>
   </section>
 </main>
+<div class="sheet-bg hidden" id="usualSheet">
+  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="usTitle">
+    <div class="row between"><h3 id="usTitle"></h3><button class="ghost" id="usClose" aria-label="Close">✕</button></div>
+    <div class="muted small" id="usMacros" style="margin-top:2px"></div>
+    <div class="past-banner" id="usDay" style="background:var(--accent-2); color:var(--accent)"></div>
+    <div class="row between" style="margin-top:12px"><b>Meal</b><span class="muted small" id="usHint"></span></div>
+    <div class="chips" id="usTypes"></div>
+    <div class="row between" style="margin-top:14px">
+      <b>Servings</b>
+      <div class="stepper"><button type="button" id="usMinus" aria-label="Fewer">−</button><b id="usQty" style="min-width:32px; text-align:center">1</b><button type="button" id="usPlus" aria-label="More">+</button></div>
+    </div>
+    <button class="primary" id="usAdd"></button>
+    <p class="muted small" style="margin:8px 0 0">To add it to a different day, change <b>When did you eat it?</b> first.</p>
+  </div>
+</div>
 <div class="sheet-bg hidden" id="sheetBg">
   <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="sheetTitle">
     <div class="row between"><h3 id="sheetTitle"></h3><button class="ghost" id="sheetClose" aria-label="Close">✕</button></div>
@@ -372,7 +436,9 @@ function moveCurrentMeal() {
 let result = null;  // analysis result
 let currentMealId = null;
 
-$("file").addEventListener("change", async (e) => {
+$("camera").addEventListener("change", (e) => onPhotoPicked(e));
+$("file").addEventListener("change", (e) => onPhotoPicked(e));
+async function onPhotoPicked(e) {
   const file = e.target.files[0];
   e.target.value = "";
   if (!file) return;
@@ -395,7 +461,7 @@ $("file").addEventListener("change", async (e) => {
   } catch {
     $("error").textContent = "Couldn't read that image. Try a JPG or PNG.";
   }
-});
+}
 
 // Text-only meals: typing a description (with no photo picked) starts a new entry.
 $("note").addEventListener("input", () => {
@@ -428,7 +494,7 @@ function clearLastResult() {
 }
 
 function resetDrop() {
-  $("drop").innerHTML = "<span>📷 Tap to choose a photo from your gallery</span>";
+  $("drop").innerHTML = "<span>Take a photo of your meal, or choose one from your gallery</span>";
   $("note").placeholder = "No photo? Describe what you ate, e.g. '2 rotis, 1 bowl dal, a little rice'";
 }
 
@@ -530,6 +596,8 @@ function showResult(r) {
     $("items").appendChild(li);
   }
   $("notes").textContent = r.notes;
+  $("saveUsual").textContent = "⭐ Save as a usual item";
+  $("saveUsual").disabled = false;
   updateSavedLine();
   $("result").classList.remove("hidden");
   $("share").classList.remove("hidden");
@@ -685,7 +753,7 @@ function closeSheet() {
 $("sendToday").addEventListener("click", () => openDaySheet(dayKey()));
 $("sheetClose").addEventListener("click", closeSheet);
 $("sheetBg").addEventListener("click", (e) => { if (e.target === $("sheetBg")) closeSheet(); });
-document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeSheet(); });
+document.addEventListener("keydown", (e) => { if (e.key === "Escape") { closeSheet(); closeUsualSheet(); } });
 $("sheetAny").addEventListener("click", async () => {
   const text = daySummaryText(sheetDay);
   closeSheet();
@@ -799,7 +867,7 @@ function mealRow(m) {
   else {
     const ph = document.createElement("div");
     ph.className = "noimg";
-    ph.textContent = m.description ? "✍️" : "🍽️";
+    ph.textContent = m.usual ? "⭐" : m.description ? "✍️" : "🍽️";
     if (m.description) ph.title = m.description;
     img.replaceWith(ph);
   }
@@ -1013,9 +1081,200 @@ function renderMonth() {
 $("prevMonth").onclick = () => { viewMonth = new Date(viewMonth.getFullYear(), viewMonth.getMonth() - 1, 1); renderMonth(); };
 $("nextMonth").onclick = () => { viewMonth = new Date(viewMonth.getFullYear(), viewMonth.getMonth() + 1, 1); renderMonth(); };
 
+// ---------- Usual items (saved foods you eat often) ----------
+const loadUsual = () => load("usual", []);
+const int = (v) => Math.max(0, Math.round(Number(v) || 0));
+
+function renderUsual() {
+  const list = loadUsual();
+  // Quick-add chips in "Add a meal"
+  const row = $("usualRow");
+  row.innerHTML = "";
+  for (const u of list) {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "usual-chip";
+    b.innerHTML = "<b></b><span></span>";
+    b.children[0].textContent = u.name;
+    b.children[1].textContent = `${u.calories} kcal`;
+    b.onclick = () => openUsualSheet(u.id);
+    row.appendChild(b);
+  }
+  const manage = document.createElement("button");
+  manage.type = "button";
+  manage.className = "usual-chip manage";
+  manage.textContent = list.length ? "✏️ Manage" : "➕ Add your first usual item";
+  manage.onclick = () => { $("usualCard").scrollIntoView({ behavior: "smooth", block: "start" }); if (!list.length) setTimeout(() => $("uName").focus(), 400); };
+  row.appendChild(manage);
+
+  // List in the "My usual items" card
+  const box = $("usualList");
+  box.innerHTML = "";
+  $("noUsual").classList.toggle("hidden", list.length > 0);
+  for (const u of list) {
+    const r = document.createElement("div");
+    r.className = "contact";
+    r.innerHTML = `<span style="min-width:0"><b></b><br><span class="muted small"></span></span>
+      <span class="row" style="flex:none"><button class="link small" data-edit>Edit</button><button class="ghost" title="Remove">✕</button></span>`;
+    r.querySelector("b").textContent = u.name;
+    r.querySelector(".muted").textContent = `${u.calories} kcal · P ${u.protein}g · C ${u.carbs}g · F ${u.fat}g`;
+    r.querySelector("[data-edit]").onclick = () => startEditUsual(u.id);
+    r.querySelector("[title=Remove]").onclick = () => {
+      if (!confirm(`Remove "${u.name}" from your usual items? Meals already logged stay in your history.`)) return;
+      store("usual", loadUsual().filter((x) => x.id !== u.id));
+      if (editingUsual === u.id) resetUsualForm();
+      renderUsual();
+    };
+    box.appendChild(r);
+  }
+}
+
+let editingUsual = null;
+function resetUsualForm() {
+  editingUsual = null;
+  for (const id of ["uName", "uCal", "uP", "uC", "uF"]) $(id).value = "";
+  $("uError").textContent = "";
+  $("usualFormTitle").textContent = "Add a usual item";
+  $("uSave").textContent = "Save item";
+  $("uCancel").classList.add("hidden");
+}
+function startEditUsual(id) {
+  const u = loadUsual().find((x) => x.id === id);
+  if (!u) return;
+  editingUsual = id;
+  $("uName").value = u.name; $("uCal").value = u.calories; $("uP").value = u.protein; $("uC").value = u.carbs; $("uF").value = u.fat;
+  $("usualFormTitle").textContent = "Edit usual item";
+  $("uSave").textContent = "Save changes";
+  $("uCancel").classList.remove("hidden");
+  $("uError").textContent = "";
+  $("usualForm").scrollIntoView({ behavior: "smooth", block: "center" });
+}
+$("uCancel").onclick = resetUsualForm;
+
+// Save or update an item; returns false if a different item already has that name and the user declines.
+function upsertUsual(item, { askReplace = true } = {}) {
+  const list = loadUsual();
+  const same = list.find((x) => x.name.toLowerCase() === item.name.toLowerCase() && x.id !== item.id);
+  if (same) {
+    if (askReplace && !confirm(`You already have "${same.name}". Replace it with these numbers?`)) return false;
+    item.id = same.id;
+  }
+  const i = list.findIndex((x) => x.id === item.id);
+  if (i >= 0) list[i] = item; else list.push(item);
+  if (!store("usual", list)) { toast("Couldn't save on this phone."); return false; }
+  renderUsual();
+  return true;
+}
+
+$("usualForm").addEventListener("submit", (e) => {
+  e.preventDefault();
+  const name = $("uName").value.trim();
+  const err = $("uError");
+  err.textContent = "";
+  if (!name) { err.textContent = "Enter a name."; $("uName").focus(); return; }
+  if ($("uCal").value === "" ) { err.textContent = "Enter the calories, or tap ✨ Estimate calories with AI."; $("uCal").focus(); return; }
+  const item = { id: editingUsual || Date.now(), name, calories: int($("uCal").value), protein: int($("uP").value), carbs: int($("uC").value), fat: int($("uF").value) };
+  if (!upsertUsual(item)) return;
+  toast(editingUsual ? `✅ ${name} updated` : `⭐ ${name} saved`);
+  resetUsualForm();
+});
+
+// Fill the numbers from an AI estimate of the name/description.
+$("uEstimate").addEventListener("click", async () => {
+  const name = $("uName").value.trim();
+  const err = $("uError");
+  err.textContent = "";
+  if (!name) { err.textContent = "Type what the item is first, with the size if you know it."; $("uName").focus(); return; }
+  const btn = $("uEstimate");
+  btn.disabled = true; btn.textContent = "✨ Estimating…";
+  try {
+    const res = await fetch("/api/analyze", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ note: name }) });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || "Couldn't estimate. Try again.");
+    if (!data.is_food) throw new Error("That doesn't sound like food.");
+    $("uCal").value = data.total_calories; $("uP").value = data.total_protein_g; $("uC").value = data.total_carbs_g; $("uF").value = data.total_fat_g;
+    toast("Estimate filled in. Adjust it if you know the exact numbers, then save.");
+  } catch (e2) {
+    err.textContent = e2.message;
+  } finally {
+    btn.disabled = false; btn.textContent = "✨ Estimate calories with AI";
+  }
+});
+
+// Save the meal on screen (just analyzed) as a usual item.
+$("saveUsual").addEventListener("click", () => {
+  if (!result) return;
+  const name = prompt("Name for this usual item:", result.meal_name);
+  if (name === null) return;
+  if (!name.trim()) return;
+  const item = { id: Date.now(), name: name.trim().slice(0, 80), calories: result.total_calories, protein: result.total_protein_g, carbs: result.total_carbs_g, fat: result.total_fat_g,
+    items: result.items.map((i) => ({ name: i.name, portion: i.portion, calories: i.calories })) };
+  if (upsertUsual(item)) { toast(`⭐ Saved. Find it under Usual items in Add a meal.`); $("saveUsual").textContent = "⭐ Saved as a usual item"; $("saveUsual").disabled = true; }
+});
+
+// Quick-add sheet
+let usualPick = null; // { item, type, qty }
+function openUsualSheet(id) {
+  const item = loadUsual().find((x) => x.id === id);
+  if (!item) return;
+  usualPick = { item, type: isPastDay() ? (TYPES.find((t) => t.id === pickedType)?.id || "breakfast") : suggestType(new Date()), qty: 1 };
+  $("usTitle").textContent = item.name;
+  $("usDay").textContent = isPastDay() ? `📅 Adding to ${dayName(targetDay())}` : `🕐 Adding to today, ${fmtTime(new Date())}`;
+  $("usHint").textContent = isPastDay() ? "Choose which meal it was" : "Suggested from the time now";
+  renderUsualSheet();
+  $("usualSheet").classList.remove("hidden");
+  document.body.style.overflow = "hidden";
+}
+function renderUsualSheet() {
+  const { item, type, qty } = usualPick;
+  const k = (v) => Math.round(v * qty);
+  $("usMacros").textContent = `${item.calories} kcal per serving · P ${item.protein}g · C ${item.carbs}g · F ${item.fat}g`;
+  const box = $("usTypes");
+  box.innerHTML = "";
+  for (const t of TYPES) {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "chip" + (t.id === type ? " on" : "");
+    b.innerHTML = `<span>${t.emoji}</span>${t.label}`;
+    b.onclick = () => { usualPick.type = t.id; $("usHint").textContent = ""; renderUsualSheet(); };
+    box.appendChild(b);
+  }
+  $("usQty").textContent = qty % 1 ? qty.toFixed(1) : qty;
+  $("usMinus").disabled = qty <= 0.5;
+  $("usAdd").textContent = `Add ${k(item.calories)} kcal to ${typeOf(type).label}`;
+}
+$("usMinus").onclick = () => { usualPick.qty = Math.max(0.5, usualPick.qty - (usualPick.qty <= 1 ? 0.5 : 1)); renderUsualSheet(); };
+$("usPlus").onclick = () => { usualPick.qty = Math.min(10, usualPick.qty < 1 ? 1 : usualPick.qty + 1); renderUsualSheet(); };
+function closeUsualSheet() {
+  $("usualSheet").classList.add("hidden");
+  document.body.style.overflow = "";
+}
+$("usClose").onclick = closeUsualSheet;
+$("usualSheet").addEventListener("click", (e) => { if (e.target === $("usualSheet")) closeUsualSheet(); });
+$("usAdd").addEventListener("click", () => {
+  const { item, type, qty } = usualPick;
+  const when = mealTime(type);
+  const k = (v) => Math.round(v * qty);
+  const qtyLabel = qty === 1 ? "" : ` ×${qty % 1 ? qty.toFixed(1) : qty}`;
+  const list = loadMeals();
+  list.push({
+    id: Date.now(), day: dayKey(when), time: when.toISOString(), type, name: item.name + qtyLabel,
+    calories: k(item.calories), protein: k(item.protein), carbs: k(item.carbs), fat: k(item.fat),
+    items: (item.items && item.items.length ? item.items : [{ name: item.name, portion: "1 serving", calories: item.calories }])
+      .map((i) => ({ ...i, calories: k(i.calories), portion: qty === 1 ? i.portion : `${i.portion} ×${qtyLabel.slice(2)}` })),
+    thumb: "", usual: true,
+  });
+  saveMeals(list);
+  selectedDay = dayKey(when);
+  viewMonth = new Date(when.getFullYear(), when.getMonth(), 1);
+  closeUsualSheet();
+  renderAll();
+  toast(`⭐ Added ${item.name}${qtyLabel} to ${typeOf(type).label}, ${dayName(dayKey(when))}`);
+});
+
 // ---------- Backup ----------
 $("backup").onclick = () => {
-  const data = { app: "calorie-snap", version: 1, exported: new Date().toISOString(), meals: loadMeals(), contacts: loadContacts(), goal: loadGoal() };
+  const data = { app: "calorie-snap", version: 1, exported: new Date().toISOString(), meals: loadMeals(), contacts: loadContacts(), goal: loadGoal(), usual: loadUsual() };
   const blob = new Blob([JSON.stringify(data)], { type: "application/json" });
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob);
@@ -1040,7 +1299,13 @@ $("restore").addEventListener("change", async (e) => {
     for (const c of data.contacts || []) if (c.phone && !contacts.some((x) => x.phone === c.phone)) contacts.push(c);
     store("contacts", contacts);
     if (!loadGoal() && data.goal) store("goal", data.goal);
-    toast(`Restored ${added.length} meal${added.length === 1 ? "" : "s"}`);
+    const usual = loadUsual();
+    const before = usual.length;
+    for (const u of data.usual || []) if (u && u.name && !usual.some((x) => x.id === u.id || x.name.toLowerCase() === u.name.toLowerCase())) usual.push(u);
+    store("usual", usual);
+    renderUsual();
+    var usualAdded = usual.length - before;
+    toast(`Restored ${added.length} meal${added.length === 1 ? "" : "s"}` + (usualAdded ? ` and ${usualAdded} usual item${usualAdded === 1 ? "" : "s"}` : ""));
     renderAll(); renderContacts();
   } catch {
     toast("That file isn't a Calorie Snap backup.");
@@ -1054,6 +1319,7 @@ function renderAll() {
 }
 
 renderContacts();
+renderUsual();
 renderAll();
 // Refresh "Today" when the app is reopened on a new day.
 document.addEventListener("visibilitychange", () => { if (!document.hidden) { renderAll(); renderDayChooser(); } });
